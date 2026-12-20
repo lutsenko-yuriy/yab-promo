@@ -3,7 +3,7 @@ import {mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {parseSlides, recordingRoot, recordSlide, withRecordingDirectory} from '../../tools/record_deck.mjs';
+import {parseSlides, recordingRoot, recordSlide, selectStepFrames, withRecordingDirectory} from '../../tools/record_deck.mjs';
 
 test('validates slide and fragment counts before capture', () => {
   assert.deepEqual(parseSlides(['toc:0', 'purpose:2']), [['toc', 0], ['purpose', 2]]);
@@ -50,4 +50,11 @@ test('keeps final outputs and cleans temporary data on success and failure', asy
   } finally {
     await rm(base, {recursive: true, force: true});
   }
+});
+
+test('keeps settled baselines and drops jumps between requested windows', () => {
+  const frames = [0, 1, 2, 2.5, 3, 4, 5, 5.5, 6].map((time) => ({time, data: time}));
+  assert.deepEqual(selectStepFrames(frames, [{start: 2}, {start: 5}])
+    .map(({time, data}) => [Number(time.toFixed(2)), data]),
+  [[0, 2], [0.5, 2.5], [0.9, 5], [1.4, 5.5]]);
 });

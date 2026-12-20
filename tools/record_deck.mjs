@@ -1,8 +1,8 @@
 import {execFileSync, spawn} from 'node:child_process';
-import {access, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {once} from 'node:events';
-import {delimiter, dirname, join, resolve} from 'node:path';
+import {delimiter, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -177,11 +177,26 @@ async function captureDeck(send, slides, deckUrl, frames) {
   return steps;
 }
 
-async function encode(ffmpeg, scratch, output, frames, steps) {
+export function selectStepFrames(frames, steps) {
+  let index = 0;
+  return steps.flatMap(({start}, stepIndex) => {
+    while (frames[index + 1]?.time <= start) index++;
+    const offset = stepIndex * stepSeconds;
+    const selected = [{...frames[index], time: offset}];
+    while (frames[index + 1]?.time < start + stepSeconds) {
+      const frame = frames[++index];
+      selected.push({...frame, time: offset + frame.time - start});
+    }
+    return selected;
+  });
+}
+
+async function encode(ffmpeg, scratch, output, capturedFrames, steps) {
+  const frames = selectStepFrames(capturedFrames, steps);
   const manifest = [];
   for (const [index, frame] of frames.entries()) {
     const name = `frame-${index}.jpg`;
-    const next = frames[index + 1]?.time ?? steps.at(-1).start + stepSeconds;
+    const next = frames[index + 1]?.time ?? steps.length * stepSeconds;
     await writeFile(join(scratch, name), Buffer.from(frame.data, 'base64'));
     manifest.push(`file '${name}'\nduration ${Math.max(0.001, next - frame.time).toFixed(6)}`);
   }
@@ -192,9 +207,11 @@ async function encode(ffmpeg, scratch, output, frames, steps) {
   });
   const video = join(output, 'deck.mp4');
   run(['-f', 'concat', '-i', 'frames.txt', '-vf', 'fps=30,format=yuv420p',
-    '-c:v', 'libx264', '-crf', '28', '-movflags', '+faststart', video]);
-  for (const {id, step, start} of steps) {
-    run(['-ss', String(Math.max(0, start - frames[0].time)), '-i', video,
+    '-c:v', 'libx264', '-crf', '28', '-movflags', '+faststart',
+    '-t', (steps.length * stepSeconds).toFixed(3), video]);
+  for (const [index, {id, step}] of steps.entries()) {
+    run(['-ss', (index * stepSeconds).toFixed(3), '-i', video,
+      '-t', String(stepSeconds),
       '-vf', 'fps=10,scale=426:-2,tile=3x3', '-frames:v', '1', '-update', '1',
       join(output, `${id}-${step}.png`)]);
   }
@@ -228,11 +245,22 @@ async function main(args) {
     ]),
     executable('ffmpeg', paths.map((path) => join(path, 'ffmpeg'))),
   ]);
-  execFileSync('python3', [join(root, 'tools/build_deck.py')], {stdio: 'inherit'});
-  const deckUrl = pathToFileURL(join(root, 'deck/index.html'));
-  deckUrl.searchParams.set('lang', 'en');
   const output = await withRecordingDirectory(recordingRoot(root, process.env),
     async (scratch, destination) => {
+      const page = execFileSync('python3', ['-c',
+        'from tools.build_deck import render; print(render(), end="")'],
+      {cwd: root, encoding: 'utf8'});
+      const deckDir = join(scratch, 'deck');
+      await mkdir(deckDir);
+      const assets = await readdir(join(root, 'deck'), {withFileTypes: true});
+      for (const asset of assets) {
+        if (asset.name === 'index.html' || asset.name === 'src') continue;
+        await symlink(join(root, 'deck', asset.name), join(deckDir, asset.name));
+      }
+      const pagePath = join(deckDir, 'index.html');
+      await writeFile(pagePath, page);
+      const deckUrl = pathToFileURL(pagePath);
+      deckUrl.searchParams.set('lang', 'en');
       const profile = join(scratch, 'profile');
       const chrome = spawn(chromePath, ['--headless', '--remote-debugging-port=0',
         '--remote-debugging-address=127.0.0.1', '--no-first-run',

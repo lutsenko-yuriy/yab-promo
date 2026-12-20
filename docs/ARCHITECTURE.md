@@ -144,4 +144,5 @@ Node's built-in WebSocket, and uses ffmpeg to encode one MP4 and a PNG strip per
 step. Set `CHROME_PATH` when Chrome is installed at a custom path. Each run
 writes to a unique directory under `$CLAUDE_JOB_DIR/tmp/recordings/` or
 `.recordings/`. Raw frames and the temporary Chrome profile are cleaned up
-after capture and encoding, including on failure.
+after capture and encoding, including on failure. Run the recorder's unit tests
+with `node --test tests/deck/record_deck.test.mjs`.

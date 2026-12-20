@@ -33,21 +33,29 @@ This project describes what each skill needs from a model using two axes: **Effo
 | `calibrate` | THOROUGH | ARCHITECTURAL | Reasoning about model strengths requires the most capable model available |
 | `onboard` | FOCUSED | ARCHITECTURAL | Infers the stack across the repo and fixes project conventions; runs inline in the session |
 | `style` | RAPID | MECHANICAL | Load and apply a communication style definition |
+| `skill-creator` | FOCUSED | ARCHITECTURAL | Guided wizard to create or refactor a skill into a lean SKILL.md plus resources |
+| `migrate-provider` | RAPID | TACTICAL | Switch a tool role (pm, vcs) to another provider by following a fixed procedure |
 
 ### Product skills — operate on the codebase and product
 
 | Skill | Effort | Reasoning | Why |
 |---|---|---|---|
+| `brief` | FOCUSED | ARCHITECTURAL | Feature intake dialog: scope a ticket and update the glossary |
+| `research` | FOCUSED | ARCHITECTURAL | Literature research: thesis/antithesis/synthesis with cited evidence |
 | `plan` | THOROUGH | ARCHITECTURAL | Full codebase read, cross-file design decisions, long-horizon planning |
+| `checkup` | THOROUGH | ARCHITECTURAL | Periodic code-quality checkup across nine non-mechanical dimensions |
 | `audit` | THOROUGH | TACTICAL | Exhaustive runtime, migration, and edge-case analysis |
 | `review` | FOCUSED | ARCHITECTURAL | Targeted architectural review of a PR/MR diff |
 | `analyze` | FOCUSED | ARCHITECTURAL | Cross-cutting analytics reasoning scoped to one feature |
 | `experiment` | FOCUSED | ARCHITECTURAL | Design a product experiment: hypothesis, metrics, variant spec |
 | `implement` | FOCUSED | TACTICAL | Implement a scoped work unit correctly and completely |
+| `draft-scenarios` | FOCUSED | TACTICAL | Write red integration test stubs from the ticket spec |
+| `debrief` | FOCUSED | ARCHITECTURAL | Post-ticket retrospective: workflow improvements and knowledge-base entry |
 | `ship` | RAPID | TACTICAL | Structured housekeeping: close issues, update docs, bump version, merge |
 | `propose-yab` | FOCUSED | ARCHITECTURAL | Generalise local workflow changes and group them into proposal issues; runs inline in the session |
 | `sync-yab` | FOCUSED | ARCHITECTURAL | Merge template-owned files against the last synced tag and resolve conflicts; runs inline in the session |
 | `summarize` | RAPID | MECHANICAL | Structured PM data fetch and format |
+| `note` | RAPID | MECHANICAL | Capture a quick observation into `docs/knowledge/notes/` |
 
 ---
 
@@ -60,6 +68,9 @@ Models available to this project (set during `/onboard`):
 | claude-opus-5-5 | Claude Code |
 | claude-sonnet-5-5 | Claude Code |
 | claude-haiku-4-5 | Claude Code |
+| gpt-6.3-astra | Codex |
+| gpt-6.2-sol | Codex |
+| gpt-6-luna | Codex |
 
 The `calibrate` skill reads this list and proposes the mapping below. Re-run `calibrate` whenever the available models change.
 
@@ -67,7 +78,7 @@ The `calibrate` skill reads this list and proposes the mapping below. Re-run `ca
 
 ## Active mapping
 
-_Last updated: 2026-10-21._
+_Last updated: 2026-12-20._
 
 | Effort | Reasoning | Model | Claude Code alias |
 |---|---|---|---|
@@ -77,6 +88,21 @@ _Last updated: 2026-10-21._
 | FOCUSED | TACTICAL | claude-sonnet-5-5 | `sonnet` |
 | RAPID | TACTICAL | claude-haiku-4-5 | `haiku` |
 | RAPID | MECHANICAL | claude-haiku-4-5 | `haiku` |
+
+### Active mapping (OpenAI / Codex)
+
+_Last updated: 2026-12-20._
+
+Codex has no model aliases, so the model column is the Codex model ID. The reasoning effort is Codex's `model_reasoning_effort` setting (`low`, `medium`, `high` or `xhigh`; the models also accept `max`, `ultra` and `persistent`, which this mapping does not use because of their cost).
+
+| Effort | Reasoning | Model | Reasoning effort |
+|---|---|---|---|
+| THOROUGH | ARCHITECTURAL | gpt-6.3-astra | `xhigh` |
+| THOROUGH | TACTICAL | gpt-6.3-astra | `high` |
+| FOCUSED | ARCHITECTURAL | gpt-6.2-sol | `high` |
+| FOCUSED | TACTICAL | gpt-6.2-sol | `medium` |
+| RAPID | TACTICAL | gpt-6-luna | `low` |
+| RAPID | MECHANICAL | gpt-6-luna | `low` |
 
 ---
 

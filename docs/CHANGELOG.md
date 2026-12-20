@@ -4,6 +4,11 @@ A record of all versioned releases. For planned work and known issues, see @docs
 
 ---
 
+## [0.7.5] — 2026-12-21
+
+### Changed
+- [user] YP-51: Updated the English and German deck to describe template sync and calibrated Codex model selection, and put the debrief before release (PR #57).
+
 ## [0.7.4] — 2026-12-20
 
 ### Changed

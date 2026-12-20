@@ -197,9 +197,9 @@ window.YAB_I18N.en = {
   "cases-habit-loop.pact-alt": "A pact’s details: 134 showups done, 3 failed and a streak of 115",
   "cases-habit-loop.timeline-alt": "A pact’s timeline: runs of done showups, failures and a break",
 
-  "cases-checklister.title": "CheckLister: checklists, run from anywhere",
-  "cases-checklister.lead": "Its biggest feature, CheL-36: another app starts a checklist and gets the result back.",
-  "cases-checklister.races": "The native app and its JavaScript side raced each other. Reviews, audits and checks on the installed app found and fixed several race conditions.",
+  "cases-checklister.title": "CheckLister: run a checklist",
+  "cases-checklister.lead": "CheL-36 lets other apps run a checklist and get the result.",
+  "cases-checklister.races": "Reviews, audits and on-device tests caught race conditions between native code and JavaScript.",
   "cases-checklister.releases": "releases",
   "cases-checklister.prs": "merged pull requests",
   "cases-checklister.notes": "ticket notes",

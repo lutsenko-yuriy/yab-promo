@@ -16,7 +16,7 @@ Follow TDD: write or update tests **before** implementing the feature or fix. Re
   the user's attention.
 - **In Review** → PR/MR is open; code review is happening.
 - **In QA / testing** → change is merged; automated and/or human verification is happening on the target environment. A new ticket **may** be picked up while another is In this state.
-- **Done** → verification has signed off; the user moves the ticket to Done manually.
+- **Done** → once the applicable verification and release requirements are met, the agent moves the ticket to Done and verifies the updated status. An explicit user instruction to close a ticket also authorizes the agent to do so.
 
 Before picking up any new ticket, check the PM tool to confirm no other ticket is In Progress.
 

@@ -4,6 +4,11 @@ A record of all versioned releases. For planned work and known issues, see @docs
 
 ---
 
+## [0.7.4] — 2026-12-20
+
+### Changed
+- [meta] YP-55: Tagged six historical notes, regenerated the knowledge index, and resolved the December checkup finding (PR #56).
+
 ## [0.7.3] — 2026-12-20
 
 ### Added

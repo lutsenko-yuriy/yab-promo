@@ -120,6 +120,8 @@ behaviour beyond a literal value, it is not trivial — use the full workflow in
    - The review loop (step 10) starts automatically once the PR/MR is open, unless the user says otherwise beforehand.
 10. **Review loop** — starts automatically once the PR/MR is open (see step 9), unless the user asked to hold; repeat until the user explicitly approves:
     0. **Before starting:** smoke-test the change on your own initiative — confirm it builds/boots, then exercise the specific flow the PR/MR touches. Report the result, then proceed into the loop.
+       - For PRs touching `deck/src/` or `deck/css/`, identify the affected slide IDs and how many fragment advances each needs. Shared parts and CSS can affect multiple slides. Run `node tools/record_deck.mjs <slide-id:fragment-count> [...]` from the repo root. Zero records entry only, or an opening still for the first slide.
+       - Read the unmatched-element reports and inspect each PNG strip. Share the generated `deck.mp4` in the session. If the session cannot upload files, report the local path and the delivery limit. Flag missing tools or capture failures in the smoke-test result.
     1. Wait for the review skills (`review`, `audit`), any coverage report, and the user to finish leaving comments.
        - **Immediately after invoking each routed skill, confirm its subagent actually spawned** before moving on to anything else. A skill's routing message is an instruction to act on, not content to just read — treat it the same way you'd treat a TODO you haven't checked off.
     2. For each comment: either fix it in a new commit and push, or post a one-sentence explanation of why the fix will not be implemented, threaded under the original comment.

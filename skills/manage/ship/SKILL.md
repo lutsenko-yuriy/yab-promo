@@ -91,6 +91,10 @@ Then merge the PR/MR on your Git host:
 | GitLab | `glab mr merge {iid} --squash --remove-source-branch` |
 | Bitbucket | merge via Bitbucket REST API or UI |
 
+After the merge, empty the repo-root `.recordings/` directory if it exists.
+It holds disposable local deck smoke-test outputs. Job-scoped recordings
+follow the job scratch directory lifecycle.
+
 ### 7. Report back
 
 Confirm: issue(s) closed, changelog updated, version bumped, docs updated (list which files changed), PR/MR merged. Include the new version number and the PR/MR URL.

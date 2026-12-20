@@ -11,7 +11,7 @@ description: Bring this project's copy of the YAB workflow (skills, docs, script
 
 @skills/shared/git-cli-safety.md
 
-The Git host is **{{GIT_HOST}}**. Run this skill **inline in the main session**: it is a dialog and waits for the user's answers.
+The Git host is **GitHub**. Run this skill **inline in the main session**: it is a dialog and waits for the user's answers.
 
 Input: an optional tag (`dev-sync-N` or `vX.Y.Z`). Without one, the latest tag. Config: `skill_router.toml` `[sync]` (`skills/shared/project-config.md`, Sync). This skill never overwrites `skill_router.toml`; new keys the template gained there are reported in step 6, not applied.
 

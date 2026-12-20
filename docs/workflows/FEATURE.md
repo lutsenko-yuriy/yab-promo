@@ -109,9 +109,9 @@ behaviour beyond a literal value, it is not trivial — use the full workflow in
 
    **Never commit a CHANGELOG entry with no classification tag if your project's `docs/VERSIONING.md` requires one.**
 8. Commit all changes with a descriptive message.
-9. Push to the remote and open a PR/MR — all in parallel, except the checklist gate below which comes first:
+9. Push to the remote and open a PR/MR — all in parallel:
 
-   If this ticket's WU0 was a verification checklist rather than integration scenarios (see `docs/workflows/MULTI_WU.md`), and this is the final WU: run every **[agent]** item yourself and ask the user to confirm every **[human]** item now, before doing any of the following. Do not proceed on an unexecuted checklist.
+   If this ticket's WU0 was a verification checklist rather than integration scenarios (see `docs/workflows/MULTI_WU.md`), and this is the final WU: run every **[agent]** item yourself and ask the user to confirm every **[human]** item before the merge (step 13). The PR/MR may be opened first, but never merge on an unexecuted checklist.
 
    - Push the branch to the remote.
    - Open a PR/MR.

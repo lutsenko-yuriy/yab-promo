@@ -61,12 +61,12 @@ TEMPLATE_TOKENS = [
 REQUIRED_PROJECT_FIELDS = ["name", "description", "issue_prefix"]
 NOTES_DIR = "docs/knowledge/notes"
 NOTES_SKIP = {"BOOKMARKS.md", "INDEX.md", "TEMPLATE.md"}
-# placeholder -> [project] field; PM_TOOL is derived from [providers].pm. Others (FRAMEWORK, STACK, ...) belong to the
-# tech-stack artifacts and are never filled by apply.
+# placeholder -> [project] field; DERIVED_PLACEHOLDERS come from other tables. Others (FRAMEWORK, STACK, ...) belong to
+# the tech-stack artifacts and are never filled by apply.
 PLACEHOLDER_FIELDS = {
     "AI_COMMIT_TRAILER": "ai_commit_trailer", "AI_TOOL_CREDIT": "ai_tool_credit",
     "ARCHITECTURE_SUMMARY": "architecture_summary", "AVAILABLE_MODELS": "available_models",
-    "EXPERIMENT_TOOL": "experiment_tool", "GIT_HOST": "git_host", "INTEGRATION_TEST_DIR": "integration_test_dir",
+    "GIT_HOST": "git_host", "INTEGRATION_TEST_DIR": "integration_test_dir",
     "IN_QA_PATHS": "in_qa_paths", "ISSUE_PREFIX": "issue_prefix", "PM_PROJECT_URL": "pm_project_url",
     "PROJECT_DESCRIPTION": "description", "PROJECT_ID": "project_id", "PROJECT_NAME": "name",
     "TEAM_ID": "team_id", "TEST_COMMAND": "test_command", "TEST_HARNESS_CLASS": "test_harness_class",
@@ -75,7 +75,28 @@ PLACEHOLDER_FIELDS = {
 LIST_FIELDS = {"available_models", "in_qa_paths"}
 # Keys must be skill_router provider names (scripts/skill_router/providers): [providers].pm routes to that provider.
 PM_TOOLS = {"linear": "Linear", "github": "GitHub Issues"}
-PROJECT_KEYS = set(PLACEHOLDER_FIELDS.values()) | {"keep_licence"}
+# code_repo_dir: the sibling clone that receives code PRs in a two-repo setup; read by skills at runtime, not substituted.
+PROJECT_KEYS = set(PLACEHOLDER_FIELDS.values()) | {"keep_licence", "code_repo_dir"}
+# PM_TOOL from [providers].pm, EXPERIMENT_TOOL from [tools].feature_flags
+# (legacy [project].experiment_tool when there is no [tools] table).
+DERIVED_PLACEHOLDERS = {"PM_TOOL", "EXPERIMENT_TOOL"}
+# Retired [project] keys: accepted without a warning; only read as the fallback above.
+LEGACY_PROJECT_KEYS = {"experiment_tool"}
+# [tools]: what the project uses for each role, a tool name or "none"; read by skills at runtime.
+TOOL_KEYS = ["analytics", "logging", "feature_flags"]
+TOOLS_LEGACY_WARNING = ("no [tools] table (onboarded before analytics/logging/feature-flag tools were recorded): "
+                        "add it by hand; skills assume the tools exist")
+# [release]: how /prepare-release publishes, a command or location, or "none"; read by skills at runtime.
+RELEASE_KEYS = ["job", "version_gates"]
+RELEASE_EMPTY = {"job": "a command, or none", "version_gates": "a file and symbol, or none"}
+RELEASE_LEGACY_WARNING = ("no [release] table (onboarded before the release job and version gates were recorded): "
+                          "add it by hand; /prepare-release stops after the tag and asks for the gate location")
+# [sync]: how /sync-yab and /propose-yab treat upstream YAB (skills/shared/project-config.md, "Sync"); all keys are
+# optional, a missing key means its default, and skills read them at runtime (apply substitutes none of them).
+SYNC_STRING_KEYS = ["upstream", "proposal_repo"]
+SYNC_LIST_KEYS = ["never_sync", "ai_resolve"]
+SYNC_BOOL_KEYS = ["hints"]
+SYNC_KEYS = SYNC_STRING_KEYS + SYNC_LIST_KEYS + SYNC_BOOL_KEYS
 MCP_LINEAR = {"type": "http", "url": "https://mcp.linear.app/mcp"}
 TOOLCHAINS = ["git", "gh", "ollama", "flutter", "dart", "node", "npm", "java", "gradle", "kotlinc", "cargo", "go", "ruby"]
 ENV_KEY_RE = re.compile(r"(_KEY|_TOKEN|_SECRET|_PAT)$")
@@ -224,15 +245,6 @@ def _template_readme(root: Path) -> bool:
     return first == "# " + TEMPLATE_README_TITLE
 
 
-def _empty_changelog(text: str) -> str:
-    """YAB's own entries dropped: the intro through the first `---` rule, then whatever follows the last one."""
-    lines = text.splitlines(keepends=True)
-    rules = [i for i, ln in enumerate(lines) if ln.strip() == "---"]
-    if len(rules) < 2:
-        return text
-    return "".join(lines[:rules[0] + 1] + lines[rules[-1] + 1:])
-
-
 def _template_tokens(text: str) -> List[str]:
     text = re.sub(r"^(```|~~~).*?^\1[^\n]*$|(`+)[^`].*?\2(?!`)", "", _strip_comments(text),
                   flags=re.DOTALL | re.MULTILINE)
@@ -322,7 +334,10 @@ def _read_config(root: Path) -> tuple:
     project, providers = cfg.get("project", {}), cfg.get("providers", {})
     if not isinstance(project, dict) or not isinstance(providers, dict):
         raise OnboardError("skill_router.toml: [project] and [providers] must be tables")
-    return project, providers
+    for name in ("tools", "release", "sync"):
+        if cfg.get(name) is not None and not isinstance(cfg[name], dict):
+            raise OnboardError("skill_router.toml: [%s] must be a table" % name)
+    return project, providers, cfg.get("tools"), cfg.get("release"), cfg.get("sync")
 
 
 def _pm(providers: Dict[str, Any]) -> Tuple[str, Optional[str]]:
@@ -336,11 +351,138 @@ def _pm(providers: Dict[str, Any]) -> Tuple[str, Optional[str]]:
     return pm, None
 
 
-def _check_config(root: Path, errors: List[str]) -> str:
+def _named_values(table: Optional[Dict[str, Any]], section: str, keys: List[str],
+                  what: str) -> Tuple[Optional[Dict[str, str]], List[str]]:
+    """Normalised single-line-or-none values (None without the table) and errors; empty is left to check."""
+    if table is None:
+        return None, []
+    values: Dict[str, str] = {}
+    errors: List[str] = []
+    for key in keys:
+        raw = table.get(key, "")
+        if not isinstance(raw, str):
+            errors.append("%s.%s must be a string" % (section, key))
+            continue
+        value = raw.strip()
+        if "\n" in value or "\r" in value:
+            errors.append("%s.%s must be a single line" % (section, key))
+        elif PLACEHOLDER_RE.search(value):
+            errors.append("%s.%s must not contain a {{PLACEHOLDER}}" % (section, key))
+        elif value.lower() == "none":
+            value = "none"
+        elif re.match(r"none\b", value, re.I):
+            errors.append("%s.%s must be exactly none or %s, not %r" % (section, key, what, value))
+        values[key] = value
+    return values, errors
+
+
+def _tools(table: Optional[Dict[str, Any]]) -> Tuple[Optional[Dict[str, str]], List[str]]:
+    """Normalised [tools] values; empty is left to check, so apply keeps the placeholder."""
+    return _named_values(table, "tools", TOOL_KEYS, "a tool name")
+
+
+def _release(table: Optional[Dict[str, Any]]) -> Tuple[Optional[Dict[str, str]], List[str]]:
+    """Normalised [release] values; apply substitutes none of them, skills read them at runtime."""
+    return _named_values(table, "release", RELEASE_KEYS, "a value")
+
+
+def _sync_path_error(entry: str) -> Optional[str]:
+    """A never_sync/ai_resolve entry is a path or glob relative to the repository root."""
+    if not entry.strip():
+        return "has an empty entry"
+    if "\n" in entry or "\r" in entry:
+        return "entry %r must be a single line" % entry
+    if entry.startswith(("/", "~")) or re.match(r"[A-Za-z]:", entry) or ".." in entry.replace("\\", "/").split("/"):
+        return "entry %r must be a path relative to the repository root" % entry
+    return None
+
+
+def _sync(table: Optional[Dict[str, Any]]) -> List[str]:
+    """Errors for an optional [sync] table; a missing table or key is fine, it falls back to its default."""
+    errors: List[str] = []
+    for key in SYNC_STRING_KEYS:
+        if key not in (table or {}):
+            continue
+        raw = table[key]
+        if not isinstance(raw, str):
+            errors.append("sync.%s must be a string" % key)
+        elif "\n" in raw or "\r" in raw:
+            errors.append("sync.%s must be a single line" % key)
+        elif not raw.strip():
+            errors.append("sync.%s is empty (remove the key to use the default)" % key)
+        elif PLACEHOLDER_RE.search(raw):
+            errors.append("sync.%s must not contain a {{PLACEHOLDER}}" % key)
+    for key in SYNC_LIST_KEYS:
+        if key not in (table or {}):
+            continue
+        raw = table[key]
+        if not isinstance(raw, list) or not all(isinstance(i, str) for i in raw):
+            errors.append("sync.%s must be a list of strings" % key)
+            continue
+        for entry in raw:
+            problem = _sync_path_error(entry)
+            if problem:
+                errors.append("sync.%s %s" % (key, problem))
+            elif PLACEHOLDER_RE.search(entry):
+                errors.append("sync.%s must not contain a {{PLACEHOLDER}}" % key)
+    for key in SYNC_BOOL_KEYS:
+        if key in (table or {}) and not isinstance(table[key], bool):
+            errors.append("sync.%s must be true or false" % key)
+    return errors
+
+
+def _unknown_keys(table: Optional[Dict[str, Any]], section: str, keys: List[str]) -> List[str]:
+    return ["skill_router.toml: unknown %s.%s ignored" % (section, k) for k in sorted(set(table or {}) - set(keys))]
+
+
+def _origin_key(url: str) -> str:
+    """host/owner/repo of a remote URL (ssh, scp-style or https; any .git suffix or trailing slash), "" for none."""
+    url = url.strip().rstrip("/")
+    if not url:
+        return ""
+    m = re.match(r"^[a-z][a-z0-9+.-]*://(?:[^@/]*@)?([^/:]+)(?::\d+)?/(.*)$", url, re.I) \
+        or re.match(r"^(?:[^@/]*@)?([^/:]+):(.*)$", url)
+    if not m:
+        return url
+    path = m.group(2).strip("/")
+    if path.endswith(".git"):
+        path = path[:-4]
+    return "%s/%s" % (m.group(1).lower(), path)
+
+
+def _git_identity(path: Path) -> Tuple[str, str]:
+    """(resolved common git dir, origin host/owner/repo): equal parts mean the same repository (a worktree or clone)."""
+    common = _git(path, "rev-parse", "--git-common-dir", allow_fail=True).strip()
+    origin = _git(path, "remote", "get-url", "origin", allow_fail=True)
+    return (str((path / common).resolve()) if common else "", _origin_key(origin))
+
+
+def _code_repo_warning(root: Path, value: Any) -> Optional[str]:
+    """A warning when project.code_repo_dir is set but is not the root of a separate git clone; empty means one repo."""
+    if not isinstance(value, str):
+        return "project.code_repo_dir must be a path string; two-repo sessions are off"
+    value = value.strip()
+    if not value:
+        return None
+    if value.lower() == "none":
+        return 'project.code_repo_dir is %r, which skills read as a path: use the empty string "" for one repo' % value
+    target = (root / Path(value).expanduser()).resolve()
+    if not target.is_dir():
+        return "project.code_repo_dir %r does not exist; two-repo sessions will fail until it is cloned" % value
+    top = _git(target, "rev-parse", "--show-toplevel", allow_fail=True).strip()
+    if not top or Path(top).resolve() != target or target == root.resolve():
+        return "project.code_repo_dir %r is not the root of a separate git clone" % value
+    mine, theirs = _git_identity(root), _git_identity(target)
+    if any(a and a == b for a, b in zip(mine, theirs)):
+        return "project.code_repo_dir %r is the same repository as this one (a worktree or clone of it)" % value
+    return None
+
+
+def _check_config(root: Path, errors: List[str], warnings: List[str]) -> str:
     if not (root / "skill_router.toml").is_file():
         errors.append("skill_router.toml missing")
         return ""
-    project, providers = _read_config(root)
+    project, providers, table, release_table, sync_table = _read_config(root)
     for field in REQUIRED_PROJECT_FIELDS:
         if not str(project.get(field, "")).strip():
             errors.append("project.%s is empty" % field)
@@ -357,6 +499,25 @@ def _check_config(root: Path, errors: List[str]) -> str:
                       "move a legacy [linear].project_id there)")
     elif pm == "linear" and re.match(r"none\b", str(project.get("project_id", "")).strip(), re.I):
         errors.append("project.project_id must be a real id when providers.pm is linear, not 'none'")
+    code_repo = _code_repo_warning(root, project.get("code_repo_dir", ""))
+    if code_repo:
+        warnings.append(code_repo)
+    tools, tool_errors = _tools(table)
+    errors.extend(tool_errors)
+    warnings.extend(_unknown_keys(table, "tools", TOOL_KEYS))
+    if tools is None:
+        warnings.append(TOOLS_LEGACY_WARNING)
+    else:
+        errors.extend("tools.%s is empty (a tool name, or none)" % k for k in TOOL_KEYS if tools.get(k) == "")
+    errors.extend(_sync(sync_table))
+    warnings.extend(_unknown_keys(sync_table, "sync", SYNC_KEYS))
+    release, release_errors = _release(release_table)
+    errors.extend(release_errors)
+    warnings.extend(_unknown_keys(release_table, "release", RELEASE_KEYS))
+    if release is None:
+        warnings.append(RELEASE_LEGACY_WARNING)
+    else:
+        errors.extend("release.%s is empty (%s)" % (k, RELEASE_EMPTY[k]) for k in RELEASE_KEYS if release.get(k) == "")
     return prefix
 
 
@@ -402,9 +563,11 @@ def check(root: Path) -> Dict[str, Any]:
     if not template_mode and _template_readme(root):
         errors.append('README.md is still the YAB template README ("%s"): write the project\'s own' % TEMPLATE_README_TITLE)
     config_errors: List[str] = []
-    prefix = _check_config(root, config_errors)
+    config_warnings: List[str] = []
+    prefix = _check_config(root, config_errors, config_warnings)
     if not template_mode:
         errors.extend(config_errors)
+        warnings.extend(config_warnings)
     if "docs/TECH_STACK.md" in texts:
         langs = _languages(texts["docs/TECH_STACK.md"])
         if not langs:
@@ -428,10 +591,13 @@ def check(root: Path) -> Dict[str, Any]:
     }
 
 
-def _values(project: Dict[str, Any], pm: str) -> Dict[str, str]:
+def _values(project: Dict[str, Any], pm: str, tools: Optional[Dict[str, str]]) -> Dict[str, str]:
     """Non-empty placeholder values only: an empty one must stay a placeholder so `check` still reports it."""
     values: Dict[str, str] = {}
-    for name, field in PLACEHOLDER_FIELDS.items():
+    fields = dict(PLACEHOLDER_FIELDS)
+    if tools is None:
+        fields["EXPERIMENT_TOOL"] = "experiment_tool"
+    for name, field in fields.items():
         raw = project.get(field, "")
         if field in LIST_FIELDS and isinstance(raw, list) and all(isinstance(i, str) for i in raw):
             raw = ", ".join(i.strip() for i in raw if i.strip())
@@ -444,10 +610,14 @@ def _values(project: Dict[str, Any], pm: str) -> Dict[str, str]:
             raise OnboardError("skill_router.toml: project.issue_prefix %r is invalid (letters/digits, 2-10 chars, not N/A)" % raw)
         if PLACEHOLDER_RE.search(raw):
             raise OnboardError("skill_router.toml: project.%s must not contain a {{PLACEHOLDER}}" % field)
+        if field == "experiment_tool" and raw.lower() == "none":
+            raw = "none"
         if raw:
             values[name] = raw
     if pm:
         values["PM_TOOL"] = PM_TOOLS[pm]
+    if tools and tools["feature_flags"]:
+        values["EXPERIMENT_TOOL"] = tools["feature_flags"]
     return values
 
 
@@ -502,11 +672,13 @@ def render(text: str, values: Dict[str, str]) -> str:
 
 def values_for(root: Path) -> Dict[str, str]:
     """The placeholder values `apply` would use for this project (read from skill_router.toml)."""
-    project, providers = _read_config(root)
+    project, providers, table, _release_table, _sync_table = _read_config(root)
     pm, pm_error = _pm(providers)
-    if pm_error:
-        raise OnboardError("skill_router.toml: %s" % pm_error)
-    return _values(project, pm)
+    tools, tool_errors = _tools(table)
+    errors = ([pm_error] if pm_error else []) + tool_errors
+    if errors:
+        raise OnboardError("skill_router.toml: %s" % "; ".join(errors))
+    return _values(project, pm, tools)
 
 
 def apply(root: Path) -> Dict[str, Any]:
@@ -519,15 +691,23 @@ def apply(root: Path) -> Dict[str, Any]:
     untracked = _untracked_problem(root)
     if untracked:
         raise Refused(untracked)
-    project, providers = _read_config(root)
+    project, providers, table, release_table, sync_table = _read_config(root)
     pm, pm_error = _pm(providers)
     if pm_error:
         raise OnboardError("skill_router.toml: %s" % pm_error)
+    tools, tool_errors = _tools(table)
+    tool_errors += _release(release_table)[1] + _sync(sync_table)
+    if tool_errors:
+        raise OnboardError("skill_router.toml: %s" % "; ".join(tool_errors))
     keep_licence = project.get("keep_licence", True)
     if not isinstance(keep_licence, bool):
         raise OnboardError("skill_router.toml: project.keep_licence must be true or false")
-    values = _values(project, pm)
-    warnings = ["skill_router.toml: unknown project.%s ignored" % k for k in sorted(set(project) - PROJECT_KEYS)]
+    values = _values(project, pm, tools)
+    unknown = set(project) - PROJECT_KEYS - LEGACY_PROJECT_KEYS
+    warnings = ["skill_router.toml: unknown project.%s ignored" % k for k in sorted(unknown)]
+    warnings.extend(_unknown_keys(table, "tools", TOOL_KEYS))
+    warnings.extend(_unknown_keys(release_table, "release", RELEASE_KEYS))
+    warnings.extend(_unknown_keys(sync_table, "sync", SYNC_KEYS))
     mcp = _plan_mcp(root, pm)
     sentinel = root / ".yab-template"
     sentinel_deleted = os.path.lexists(sentinel) and not sentinel.is_dir()
@@ -549,21 +729,6 @@ def apply(root: Path) -> Dict[str, Any]:
         left = sorted(set(PLACEHOLDER_RE.findall(new)))
         if left:
             unresolved[rel] = left
-    # A template clone's CHANGELOG is YAB's history. Only a YAB sentinel qualifies, and unstaged edits are kept (a
-    # staged-only file still counts: the ZIP flow has no commit yet); once the sentinel is gone the project's own stay.
-    changelog_reset = False
-    if sentinel_deleted and _yab_sentinel(root) and CHANGELOG in tracked:
-        try:
-            text = _read_regular(root / CHANGELOG)
-        except (UnicodeDecodeError, OSError):
-            text = None
-        if text is not None and _empty_changelog(text) != text:
-            if _git(root, "diff", "--name-only", "--", CHANGELOG):
-                warnings.append("%s has unstaged edits, so it was not emptied: remove the template's entries once "
-                                "onboarding is done" % CHANGELOG)
-            else:
-                edits[CHANGELOG] = _empty_changelog(text)
-                changelog_reset = True
     for rel, text in edits.items():
         _write_atomic(root / rel, text)
     if mcp == "":
@@ -578,7 +743,6 @@ def apply(root: Path) -> Dict[str, Any]:
         os.unlink(sentinel)
     return {
         "changed": sorted(edits),
-        "changelog_reset": changelog_reset,
         "unresolved": unresolved,
         "mcp": "deleted" if mcp == "" else "unchanged" if mcp is None else "written",
         "license_deleted": license_deleted,

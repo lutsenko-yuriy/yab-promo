@@ -4,7 +4,7 @@ Promo materials for Yuriy's agentic boyz (YAB) framework: **[lutsenko-yuriy/yuri
 
 ## Running it
 
-Promo pages are static HTML/CSS: open them in a browser, no build needed to view them.
+The promo deck is static HTML/CSS/JavaScript with a single Python build step for local clones.
 
 The presentation deck is live at https://lutsenko-yuriy.github.io/yab-promo/. To run it from a clone, build the page once (Python 3, nothing to install), then open `deck/index.html` straight from the file (also offline):
 
@@ -24,6 +24,7 @@ python3 -m unittest discover -s scripts/skill_router -t scripts
 python3 -m unittest discover -s scripts/checkup/tests -t scripts
 python3 -m unittest discover -s scripts/notes/tests -t .
 python3 -m unittest discover -s tests -t .
+python3 -m unittest discover -s scripts/sync/tests -t .
 ```
 
 ## Architecture

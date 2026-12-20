@@ -8,7 +8,7 @@ Each tier is tracked as "not yet done this period" — a period label, not an ex
 
 | Tier | Cadence | Last run | Period covered | Next due |
 |---|---|---|---|---|
-| Light | 1st of every calendar month | 2026-10-22 | 2026-10 | 2026-11-01 |
+| Light | 1st of every calendar month | 2026-12-20 | 2026-12 | 2027-01-01 |
 | Heavy | 14th of Jan/Apr/Jul/Oct | 2026-10-22 | 2026-Q4 | 2027-01-14 |
 
 ## Open findings
@@ -19,6 +19,8 @@ Findings needing human decision or larger effort, each carrying an explicit dead
 |---|---|---|---|---|---|---|---|
 | CHK-2026-10-22-light-1 | 2026-10-22 | light | Scenario quality | prudent-inadvertent | `onboard` reads origin with `git remote get-url`, so host `insteadOf` rewrites break `test_url_sets_origin` in cloud containers (upstream) | 2026-12-01 | [CHK-2026-10-22-light](CHK-2026-10-22-light.md) |
 | CHK-2026-10-22-light-2 | 2026-10-22 | light | Doc-reality drift | prudent-inadvertent | No skill adds new tickets to BACKLOG.md, so it drifts from GitHub Issues (upstream) | 2026-12-01 | [CHK-2026-10-22-light](CHK-2026-10-22-light.md) |
+| CHK-2026-12-20-light-1 | 2026-12-20 | light | Scenario quality | prudent-inadvertent | Retain repeatable browser behaviour scenarios for section navigation and sharing; current deck tests inspect markup and scripts without executing those interactions | 2027-01-20 | [CHK-2026-12-20-light](CHK-2026-12-20-light.md) |
+| CHK-2026-12-20-light-2 | 2026-12-20 | light | Doc-reality drift | prudent-inadvertent | Five notes lack bookmark metadata; review themes and regenerate the notes index at the next heavy checkup | 2027-01-14 | [CHK-2026-12-20-light](CHK-2026-12-20-light.md) |
 ## Resolved findings
 
 Archive of findings once fixed or otherwise closed out.

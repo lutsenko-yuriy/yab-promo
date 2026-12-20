@@ -364,7 +364,8 @@ class EnvHygiene(unittest.TestCase):
     def test_tests_restore_a_preexisting_project_dir(self):
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "/sentinel"}):
             suite = unittest.defaultTestLoader.loadTestsFromTestCase(FailureSemantics)
-            unittest.TextTestRunner(stream=open(os.devnull, "w")).run(suite)
+            with open(os.devnull, "w") as stream:
+                unittest.TextTestRunner(stream=stream).run(suite)
             self.assertEqual(os.environ.get("CLAUDE_PROJECT_DIR"), "/sentinel")
 
 

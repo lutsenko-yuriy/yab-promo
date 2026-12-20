@@ -41,7 +41,7 @@ When a new term is introduced during a `brief` session, add it here before creat
 | Night mode | The deck's dark theme, after Habit Loop's: follows the system setting until the viewer picks one with the button beside full screen, then remembers that choice in the browser | `.yab-theme`, `data-theme` |
 | Pact chaining | The whole HAB-202 feature in the example: restarting a finished pact as a new, linked one, plus the links between them; behind the flag `pact_chaining_enabled`, shown on the slides as "pact chaining feature flag" | `pact_chaining_enabled` |
 | Switch panel | The left part of each example slide from WU0 to the debrief: the feature switch, its name and purpose, set off by a thin divider | `.switch-panel`, `switch.*` keys |
-| String table | The per-language file holding every visible deck string by key | `deck/i18n/<lang>.js` |
+| String table | The per-language file holding translatable deck text by key; fixed skill, work-unit and branch names stay in the markup | `deck/i18n/<lang>.js` |
 
 ## Known aliases to avoid
 

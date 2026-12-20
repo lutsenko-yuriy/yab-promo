@@ -44,4 +44,6 @@ Generated from `bookmarks:` frontmatter in `docs/knowledge/notes/*.md`. Run `pyt
 - [YP-19: German brief slide overflows the shared story height](YP-19.md)
 - [YP-35: Research: record slide animations for review without piling up videos](YP-35.md)
 - [YP-43: Cases: recount Habit Loop and Mordovorot](YP-43.md)
+- [YP-51: Bring the deck up to date with YAB](YP-51.md)
 - [YP-55: Review historical ticket bookmarks and regenerate the notes index](YP-55.md)
+- [YP-58: Refresh all three deck case studies with current project counts](YP-58.md)

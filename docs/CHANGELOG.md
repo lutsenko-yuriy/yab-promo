@@ -4,6 +4,12 @@ A record of all versioned releases. For planned work and known issues, see @docs
 
 ---
 
+## [0.7.6] — 2026-12-21
+
+### Changed
+- [user] YP-58: Refreshed Habit Loop and Mordovorot case statistics and added dated release, merged pull request, and ticket-note totals for CheckLister (PR #59).
+- [meta] YP-58: Require checking and refreshing all case statistics with every deck content update.
+
 ## [0.7.5] — 2026-12-21
 
 ### Changed

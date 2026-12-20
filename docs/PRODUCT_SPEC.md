@@ -48,8 +48,8 @@ https://lutsenko-yuriy.github.io/yab-promo/ (source: `deck/`).
      main, puts "from 0.53.0" in place of "after release", and then turns the switch on.
   4. Cases: Habit Loop (Flutter), Mordovorot (Kotlin Multiplatform) and CheckLister
      (React Native), each with screenshots, a link to its public repo, a link to the app itself
-     where it is public (Mordovorot, in the browser) and, where it has them,
-     numbers with the date they were counted.
+     where it is public (Mordovorot, in the browser), and dated totals for releases, merged
+     pull requests and ticket notes for all three apps.
   5. Plans for the future: what is not proven yet (scale, giant brownfield codebases,
      runtimes and tools, branching models other than trunk-based) and what comes in the next
      updates.

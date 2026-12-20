@@ -15,3 +15,6 @@ __pycache__/
 
 # The deck page is built from deck/src/ by tools/build_deck.py (CI builds it for Pages).
 deck/index.html
+
+# Local deck smoke-test outputs.
+/.recordings/

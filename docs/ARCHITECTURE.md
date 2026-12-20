@@ -28,7 +28,7 @@ scripts/            # YAB tooling (onboard, skill_router, notes, checkup) in Pyt
 skills/             # YAB skills: configure, design, build, verify, manage
 styles/             # Communication styles
 tests/deck/         # Structural, contrast and build tests for the deck (Python standard library)
-tools/              # Project scripts that are not YAB tooling: build_deck.py writes deck/index.html
+tools/              # Deck build and local motion recording scripts
 skill_router.toml   # Project config and provider mapping
 ```
 
@@ -135,3 +135,13 @@ The YAB framework files copied from the template. Change them upstream in
 - Tooling and tests: none beyond the Python standard library.
 - Deck: [reveal.js](https://revealjs.com) 6.0.2 (MIT), vendored under
   `deck/vendor/reveal.js-6.0.2/`. No plugins, no CDN, system fonts only.
+
+
+## Local deck motion recording
+
+`tools/record_deck.mjs` builds the deck, runs it in system Chrome over CDP with
+Node's built-in WebSocket, and uses ffmpeg to encode one MP4 and a PNG strip per
+step. Set `CHROME_PATH` when Chrome is installed at a custom path. Each run
+writes to a unique directory under `$CLAUDE_JOB_DIR/tmp/recordings/` or
+`.recordings/`. Raw frames and the temporary Chrome profile are cleaned up
+after capture and encoding, including on failure.

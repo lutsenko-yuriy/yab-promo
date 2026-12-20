@@ -32,7 +32,7 @@ TOC_TARGETS = ["purpose", "values", "example", "cases", "limits", "get-yab"]
 
 # Slides of the purpose section, in order. The flow and human slides share one lifecycle.
 PURPOSE_SLIDES = ["purpose", "purpose-what", "purpose-flow", "purpose-human", "purpose-memory"]
-LIFECYCLE_STEPS = ["idea", "ticket", "plan", "tests", "build", "review", "release", "lessons"]
+LIFECYCLE_STEPS = ["idea", "ticket", "plan", "tests", "build", "review", "lessons", "release"]
 HUMAN_GATES = ["ticket", "plan", "review", "release"]
 
 # Slides of the example section (HAB-202), in order.
@@ -341,6 +341,12 @@ class MarkupTest(unittest.TestCase):
 
     def _slide(self, slide_id):
         return next(slide for slide in self.deck.slides if slide["id"] == slide_id)
+
+    def test_template_sync_is_on_get_yab(self):
+        slide = self._slide("get-yab")
+        self.assertIn("get-yab.sync", slide["i18n"])
+        self.assertIn("fragment", self._key_classes(slide, "get-yab.sync"))
+        self.assertNotIn("limits-next.sync", self.deck.i18n_keys)
 
     def test_purpose_section_order(self):
         ids = [slide["id"] for slide in self.deck.slides]

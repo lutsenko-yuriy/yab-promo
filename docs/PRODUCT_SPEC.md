@@ -53,7 +53,8 @@ https://lutsenko-yuriy.github.io/yab-promo/ (source: `deck/`).
   5. Plans for the future: what is not proven yet (scale, giant brownfield codebases,
      runtimes and tools, branching models other than trunk-based) and what comes in the next
      updates.
-  6. Get YAB: the link to the template, three steps to start, and what YAB gives in return.
+  6. Get YAB: the link to the template, three steps to start, and how existing projects can
+     use `/sync-yab` to prepare a template update for review.
 - From any slide, the viewer can open the section menu (top left) and jump to a section; the
   menu marks the section being shown.
 - Each section in the menu has a switch, all on by default. Clicking through (keys, clicker,

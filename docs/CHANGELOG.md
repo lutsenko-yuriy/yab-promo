@@ -4,6 +4,11 @@ A record of all versioned releases. For planned work and known issues, see @docs
 
 ---
 
+## [0.7.3] — 2026-12-20
+
+### Added
+- [meta] YP-45: Local deck smoke tests record selected slide transitions and fragment steps, report unmatched Auto-Animate elements, and produce PNG frame strips and an MP4. Live Chrome capture and session delivery are pending verification (PR #53).
+
 ## [0.7.2] — 2026-10-26 (PR #46 merged)
 
 ### Added

@@ -45,6 +45,8 @@ This project describes what each skill needs from a model using two axes: **Effo
 | `experiment` | FOCUSED | ARCHITECTURAL | Design a product experiment: hypothesis, metrics, variant spec |
 | `implement` | FOCUSED | TACTICAL | Implement a scoped work unit correctly and completely |
 | `ship` | RAPID | TACTICAL | Structured housekeeping: close issues, update docs, bump version, merge |
+| `propose-yab` | FOCUSED | ARCHITECTURAL | Generalise local workflow changes and group them into proposal issues; runs inline in the session |
+| `sync-yab` | FOCUSED | ARCHITECTURAL | Merge template-owned files against the last synced tag and resolve conflicts; runs inline in the session |
 | `summarize` | RAPID | MECHANICAL | Structured PM data fetch and format |
 
 ---

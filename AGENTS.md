@@ -40,6 +40,8 @@ Full product specifications: docs/PRODUCT_SPEC.md
 | skills/manage/ship/SKILL.md | Post-merge housekeeping: close issues, update docs, bump version, merge |
 | skills/manage/debrief/SKILL.md | Post-ticket retrospective: structured dialog → workflow improvements + knowledge base entry |
 | skills/manage/note/SKILL.md | Capture a quick observation mid-session into `docs/knowledge/notes/` |
+| skills/manage/propose-yab/SKILL.md | Offer the project's improvements to the YAB workflow back to YAB: diff against the last synced tag, strip project details, group, and file issues after the user approves |
+| skills/manage/sync-yab/SKILL.md | Bring the project's copy of the YAB workflow up to date with a YAB sync tag: 3-way merge against the last synced tag, conflicts one at a time, then a PR/MR |
 | skills/manage/checkup/SKILL.md | Two-tier periodic code-quality checkup (light monthly / heavy quarterly) — walks 9 non-mechanical dimensions, fixes inline or defers findings to a ledger with deadlines |
 | skills/design/analyze/SKILL.md | Analytics planning: identify events and screen views for a feature |
 | skills/design/brief/SKILL.md | Feature intake: clarifying dialog → scoped PM ticket + glossary update. When called with an existing ticket ID, checks if the description is still current and offers to revise it. |

@@ -26,7 +26,6 @@ FIELD_CASES = {
     "PM_PROJECT_URL": ("pm_project_url", "https://linear.app/x"),
     "TEAM_ID": ("team_id", "team-1"),
     "PROJECT_ID": ("project_id", "proj-1"),
-    "EXPERIMENT_TOOL": ("experiment_tool", "Firebase"),
     "AVAILABLE_MODELS": ("available_models", "opus, sonnet"),
     "AI_COMMIT_TRAILER": ("ai_commit_trailer", "Co-Authored-By: X"),
     "AI_TOOL_CREDIT": ("ai_tool_credit", "Claude Code"),
@@ -94,9 +93,17 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(project[field], "", field)
         self.assertIs(project["keep_licence"], True)
         self.assertEqual(cfg["providers"]["pm"], "")
+        self.assertNotIn("experiment_tool", project)
+        self.assertEqual(cfg["tools"], {key: "" for key in onboard.TOOL_KEYS})
+        self.assertEqual(cfg["release"], {key: "" for key in onboard.RELEASE_KEYS})
+        self.assertEqual(cfg["sync"], {
+            "upstream": "lutsenko-yuriy/yuriys-agentic-boyz", "never_sync": [], "ai_resolve": [],
+            "proposal_repo": "lutsenko-yuriy/yuriys-agentic-boyz", "hints": True,
+        })
+        self.assertEqual(set(cfg["sync"]), set(onboard.SYNC_KEYS))
 
     def test_every_known_placeholder_is_mapped_or_deliberately_left(self):
-        mapped = set(FIELD_CASES) | {"PM_TOOL"} | set(UNMAPPED)
+        mapped = set(FIELD_CASES) | onboard.DERIVED_PLACEHOLDERS | set(UNMAPPED)
         self.assertEqual(mapped, set(onboard.KNOWN_PLACEHOLDERS))
 
 
@@ -121,6 +128,75 @@ class SubstitutionTests(unittest.TestCase):
                 root = self.repo(tmp, toml_text(pm), {"a.md": ph("PM_TOOL")})
                 self.assertEqual(run_apply(root, "--root", str(root))[0], 0)
                 self.assertEqual((root / "a.md").read_text(), label)
+
+    def test_experiment_tool_derived_from_feature_flags(self):
+        for label, extra, expected in [
+            ("named", '[tools]\nfeature_flags = " Statsig "\n', "Statsig"),
+            ("none", '[tools]\nfeature_flags = "None"\n', "none"),
+            ("empty", '[tools]\nfeature_flags = ""\n', ph("EXPERIMENT_TOOL")),
+            ("no table", "", ph("EXPERIMENT_TOOL")),
+        ]:
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                root = self.repo(tmp, toml_text("github", extra=extra), {"a.md": ph("EXPERIMENT_TOOL")})
+                code, _, err = run_apply(root, "--root", str(root))
+                self.assertEqual(code, 0, err)
+                self.assertEqual((root / "a.md").read_text(), expected)
+
+    def test_invalid_tools_value_is_rejected_before_any_write(self):
+        for line in ['feature_flags = "none (later)"', "analytics = 5", 'logging = "a\\nb"',
+                     'logging = "{{PROJECT_NAME}}"']:
+            with self.subTest(line), tempfile.TemporaryDirectory() as tmp:
+                root = self.repo(tmp, toml_text("github", extra="[tools]\n%s\n" % line, name="N"),
+                                 {"a.md": ph("PROJECT_NAME")})
+                before = snapshot(root)
+                code, _, err = run_apply(root, "--root", str(root))
+                self.assertEqual(code, 3)
+                self.assertIn("tools.", err)
+                self.assertEqual(snapshot(root), before)
+
+    def test_invalid_release_value_is_rejected_before_any_write(self):
+        for line in ['job = "none (later)"', "job = 5", 'version_gates = "a\\nb"', 'job = "{{PROJECT_NAME}}"']:
+            with self.subTest(line), tempfile.TemporaryDirectory() as tmp:
+                root = self.repo(tmp, toml_text("github", extra="[release]\n%s\n" % line, name="N"),
+                                 {"a.md": ph("PROJECT_NAME")})
+                before = snapshot(root)
+                code, _, err = run_apply(root, "--root", str(root))
+                self.assertEqual(code, 3)
+                self.assertIn("release.", err)
+                self.assertEqual(snapshot(root), before)
+
+    def test_release_table_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = '[release]\njob = "echo {tag} {version}"\nversion_gates = "none"\njobs = "x"\n'
+            toml = toml_text("github", extra=extra, name="N")
+            root = self.repo(tmp, toml, {"a.md": ph("PROJECT_NAME") + " {version}"})
+            code, out, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0, err)
+            self.assertEqual((root / "skill_router.toml").read_text(), toml)
+            self.assertEqual((root / "a.md").read_text(), "N {version}")
+            self.assertEqual(json.loads(out)["warnings"], ["skill_router.toml: unknown release.jobs ignored"])
+
+    def test_legacy_experiment_tool_key_is_a_fallback_without_tools_table(self):
+        for label, extra, expected in [
+            ("no table", "", "Firebase"),
+            ("table wins", '[tools]\nfeature_flags = "Statsig"\n', "Statsig"),
+            ("empty table value", '[tools]\nfeature_flags = ""\n', ph("EXPERIMENT_TOOL")),
+        ]:
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                root = self.repo(tmp, toml_text("github", extra=extra, name="N", experiment_tool=" Firebase "),
+                                 {"a.md": ph("EXPERIMENT_TOOL")})
+                code, out, err = run_apply(root, "--root", str(root))
+                self.assertEqual(code, 0, err)
+                self.assertEqual(json.loads(out)["warnings"], [])
+                self.assertEqual((root / "a.md").read_text(), expected)
+
+    def test_legacy_experiment_tool_none_is_normalised_like_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.repo(tmp, toml_text("github", name="N", experiment_tool="None"),
+                             {"a.md": ph("EXPERIMENT_TOOL")})
+            code, _, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0, err)
+            self.assertEqual((root / "a.md").read_text(), "none")
 
     def test_unknown_pm_is_an_error_and_writes_nothing(self):
         for pm in ["trello", "jira", "github_issues", "files"]:
@@ -163,6 +239,63 @@ class SubstitutionTests(unittest.TestCase):
             code, out, _ = run_apply(root, "--root", str(root))
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(out)["warnings"], ["skill_router.toml: unknown project.keep_license ignored"])
+
+    def test_code_repo_dir_is_a_known_key_not_a_placeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.repo(tmp, toml_text(name="N", code_repo_dir="../code"), {"a.md": ph("PROJECT_NAME")})
+            code, out, _ = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out)["warnings"], [])
+            self.assertEqual((root / "a.md").read_text(), "N")
+        self.assertNotIn("code_repo_dir", onboard.PLACEHOLDER_FIELDS.values())
+
+    def test_invalid_sync_value_is_rejected_before_any_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = '[sync]\nnever_sync = ["x/{{PROJECT_NAME}}"]\n'
+            root = self.repo(tmp, toml_text("github", extra=extra, name="N"), {"a.md": ph("PROJECT_NAME")})
+            before = snapshot(root)
+            code, out, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 3, err)
+            self.assertIn("sync.never_sync must not contain a {{PLACEHOLDER}}", err)
+            self.assertEqual(snapshot(root), before)
+
+    def test_valid_sync_table_is_left_alone_and_raises_no_warning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = '[sync]\nupstream = "../yab"\nnever_sync = ["docs/x.md"]\nhints = false\n'
+            toml = toml_text("github", extra=extra, name="N")
+            root = self.repo(tmp, toml, {"a.md": ph("PROJECT_NAME")})
+            code, out, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0, err)
+            self.assertEqual((root / "skill_router.toml").read_text(), toml)
+            self.assertEqual((root / "a.md").read_text(), "N")  # the rest of apply still ran
+            self.assertEqual(json.loads(out)["warnings"], [])
+
+    def test_unknown_sync_key_is_warned_and_not_fatal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            toml = toml_text("github", extra='[sync]\nupstream = "../yab"\nbogus = 1\n', name="N")
+            root = self.repo(tmp, toml, {"a.md": ph("PROJECT_NAME")})
+            code, out, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["warnings"], ["skill_router.toml: unknown sync.bogus ignored"])
+
+    def test_render_substitutes_like_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = "%s %s {{UNKNOWN}} ${{X}} %s\n" % (ph("PROJECT_NAME"), ph("ISSUE_PREFIX"), ph("PM_TOOL"))
+            root = self.repo(tmp, toml_text("github", name="N", issue_prefix="HL"), {"a.md": text})
+            values = onboard.values_for(root)
+            self.assertEqual(values, {"PROJECT_NAME": "N", "ISSUE_PREFIX": "HL", "PM_TOOL": "GitHub Issues"})
+            rendered = onboard.render(text, values)
+            self.assertEqual(run_apply(root, "--root", str(root))[0], 0)
+            self.assertEqual((root / "a.md").read_text(), rendered)
+            self.assertEqual(rendered, "N HL {{UNKNOWN}} ${{X}} GitHub Issues\n")
+
+    def test_unknown_tools_keys_are_warned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = '[tools]\nanalytics = "none"\nlogging = "none"\nfeature_flag = "Statsig"\n'
+            root = self.repo(tmp, toml_text("github", extra=extra, name="N"), {"a.md": ph("PROJECT_NAME")})
+            code, out, _ = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out)["warnings"], ["skill_router.toml: unknown tools.feature_flag ignored"])
 
     def test_empty_values_leave_placeholders_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -528,69 +661,15 @@ class LicenceAndSentinelTests(unittest.TestCase):
                 self.assertEqual(code, 0, err)
                 self.assertFalse(exists[".yab-template"])
 
-    CHANGELOG = "# Changelog\n\nIntro.\n\n---\n\n## [Unreleased]\n- YAB-1 [wip]\n\n---\n\n<!-- footer -->\n"
-    EMPTY = "# Changelog\n\nIntro.\n\n---\n\n<!-- footer -->\n"
-
-    def test_template_changelog_emptied_with_the_sentinel(self):
+    def test_changelog_left_alone_with_the_sentinel(self):
+        text = "# Changelog\n\n---\n\n## [Unreleased]\n- #1: a (PR #2) [meta]\n\n---\n\n<!-- footer -->\n"
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo(tmp, {"skill_router.toml": toml_text("github"), ".yab-template": YAB_SENTINEL,
-                                   "docs/CHANGELOG.md": self.CHANGELOG})
+                                   "docs/CHANGELOG.md": text})
             code, out, err = run_apply(root, "--root", str(root))
             self.assertEqual(code, 0, err)
-            self.assertTrue(json.loads(out)["changelog_reset"])
-            self.assertEqual((root / "docs/CHANGELOG.md").read_text(), self.EMPTY)
-            (root / "docs/CHANGELOG.md").write_text(self.CHANGELOG)  # the project's own entries, after the first run
-            code, out, err = run_apply(root, "--root", str(root))
-            self.assertFalse(json.loads(out)["changelog_reset"])
-            self.assertEqual((root / "docs/CHANGELOG.md").read_text(), self.CHANGELOG)
-
-    def test_rerun_after_a_partial_apply_does_not_warn(self):
-        # The first run emptied the CHANGELOG but failed before removing the sentinel.
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_repo(tmp, {"skill_router.toml": toml_text("github"), ".yab-template": YAB_SENTINEL,
-                                   "docs/CHANGELOG.md": self.CHANGELOG})
-            (root / "docs/CHANGELOG.md").write_text(self.EMPTY)
-            code, out, err = run_apply(root, "--root", str(root))
-            self.assertEqual(code, 0, err)
-            self.assertEqual(json.loads(out)["warnings"], [])
-
-    def test_changelog_kept_without_sentinel_or_when_already_empty(self):
-        for label, files, text in [
-            ("no sentinel", {}, self.CHANGELOG),
-            ("already empty", {".yab-template": YAB_SENTINEL}, self.EMPTY),
-            ("foreign sentinel", {".yab-template": "repo=other/x\n"}, self.CHANGELOG),
-        ]:
-            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
-                files = dict(files, **{"skill_router.toml": toml_text("github"), "docs/CHANGELOG.md": text})
-                root = make_repo(tmp, files)
-                code, out, err = run_apply(root, "--root", str(root))
-                self.assertEqual(code, 0, err)
-                self.assertFalse(json.loads(out)["changelog_reset"])
-                self.assertEqual((root / "docs/CHANGELOG.md").read_text(), text)
-
-    def test_unstaged_changelog_edits_are_kept_and_warned(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_repo(tmp, {"skill_router.toml": toml_text("github"), ".yab-template": YAB_SENTINEL,
-                                   "docs/CHANGELOG.md": self.CHANGELOG})
-            edited = self.CHANGELOG.replace("- YAB-1", "- mine\n- YAB-1")
-            (root / "docs/CHANGELOG.md").write_text(edited)
-            code, out, err = run_apply(root, "--root", str(root))
-            self.assertEqual(code, 0, err)
-            report = json.loads(out)
-            self.assertFalse(report["changelog_reset"])
-            self.assertIn("unstaged edits", " ".join(report["warnings"]))
-            self.assertEqual((root / "docs/CHANGELOG.md").read_text(), edited)
-
-    def test_staged_only_changelog_is_emptied(self):
-        # The ZIP flow: `git init` and `git add -A`, no commit yet.
-        with tempfile.TemporaryDirectory() as tmp:
-            root = make_repo(tmp, {"skill_router.toml": toml_text("github"), ".yab-template": YAB_SENTINEL})
-            (root / "docs/CHANGELOG.md").write_text(self.CHANGELOG)
-            git(root, "add", "docs/CHANGELOG.md")
-            code, out, err = run_apply(root, "--root", str(root))
-            self.assertEqual(code, 0, err)
-            self.assertTrue(json.loads(out)["changelog_reset"])
-            self.assertEqual((root / "docs/CHANGELOG.md").read_text(), self.EMPTY)
+            self.assertNotIn("changelog_reset", json.loads(out))
+            self.assertEqual((root / "docs/CHANGELOG.md").read_bytes(), text.encode())
 
     def test_no_sentinel_is_fine(self):
         code, err, exists, _ = self.run_case()
@@ -634,6 +713,11 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo(tmp, {"skill_router.toml": 'project = "x"\n'})
             self.assertEqual(run_apply(root, "--root", str(root))[0], 3)
+            (root / "skill_router.toml").write_text('tools = "none"\n' + toml_text("github"))
+            git(root, "add", "-A")
+            code, _, err = run_apply(root, "--root", str(root))
+            self.assertEqual(code, 3)
+            self.assertIn("[tools]", err)
 
 
 class NoTomllibTests(unittest.TestCase):

@@ -11,7 +11,7 @@ description: Offer this project's improvements to the YAB workflow back to YAB. 
 
 @skills/shared/git-cli-safety.md
 
-The Git host is **{{GIT_HOST}}**. Run this skill **inline in the main session**: it is a dialog and waits for the user's answers.
+The Git host is **GitHub**. Run this skill **inline in the main session**: it is a dialog and waits for the user's answers.
 
 Input: optional free text naming the change or files to propose; without it, every template-owned file that differs from the base is considered. Config: `skill_router.toml` `[sync]` (`skills/shared/project-config.md`, Sync).
 

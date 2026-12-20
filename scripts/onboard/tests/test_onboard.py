@@ -134,6 +134,15 @@ name = "Habit Loop"
 description = "d"
 issue_prefix = "HL"
 project_id = "p1"
+
+[release]
+job = "gh workflow run release.yml -f tag={tag}"
+version_gates = "lib/flags.dart (Flags.releaseVersions)"
+
+[tools]
+analytics = "Firebase"
+logging = "none"
+feature_flags = "Firebase"
 """
 GOOD_ARTIFACT = "# Doc\n"
 GOOD_TECH = "## Languages\n\n| Language | Version |\n|---|---|\n| Dart | 3.6 |\n\n## Platforms\n"
@@ -273,6 +282,227 @@ class CheckTests(unittest.TestCase):
             self.assertNotIn("project.project_id", self.msgs(r), real)
         gh = GOOD_TOML.replace('project_id = "p1"', 'project_id = "none"').replace('"linear"', '"github"')
         self.assertNotIn("project.project_id", self.msgs(self.check({"skill_router.toml": gh})))
+
+    def test_missing_tools_table_is_a_legacy_warning_not_an_error(self):
+        toml = GOOD_TOML.split("[tools]")[0]
+        r = self.check({"skill_router.toml": toml})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("no [tools] table", self.msgs(r, "warnings"))
+        self.assertNotIn("[tools]", self.msgs(self.check(), "warnings"))
+
+    def test_unknown_tools_keys_are_warned(self):
+        r = self.check({"skill_router.toml": GOOD_TOML + 'feature_flag = "Statsig"\n'})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("skill_router.toml: unknown tools.feature_flag ignored", self.msgs(r, "warnings"))
+        self.assertNotIn("unknown tools", self.msgs(self.check(), "warnings"))
+
+    def test_tools_values_validated(self):
+        def with_logging(line):
+            return GOOD_TOML.replace('logging = "none"\n', line)
+
+        for line, expected in [
+            ("", "tools.logging is empty (a tool name, or none)"),
+            ('logging = "  "\n', "tools.logging is empty (a tool name, or none)"),
+            ("logging = 5\n", "tools.logging must be a string"),
+            ('logging = "a\\nb"\n', "tools.logging must be a single line"),
+            ('logging = "{{PROJECT_NAME}}"\n', "tools.logging must not contain a {{PLACEHOLDER}}"),
+            ('logging = "none (stdout)"\n', "tools.logging must be exactly none"),
+            ('logging = "None - later"\n', "tools.logging must be exactly none"),
+        ]:
+            with self.subTest(line):
+                r = self.check({"skill_router.toml": with_logging(line)})
+                self.assertFalse(r["ok"])
+                self.assertIn(expected, self.msgs(r))
+
+    def test_tools_accept_none_any_case_and_tool_names(self):
+        for value in ("None", " NONE ", "Sentry", "Nonesuch Logs"):
+            with self.subTest(value):
+                r = self.check({"skill_router.toml": GOOD_TOML.replace('logging = "none"', 'logging = "%s"' % value)})
+                self.assertTrue(r["ok"], r)
+
+    def test_tools_normalised(self):
+        tools, errors = onboard._tools({"analytics": " PostHog ", "logging": "NONE", "feature_flags": "None"})
+        self.assertEqual(errors, [])
+        self.assertEqual(tools, {"analytics": "PostHog", "logging": "none", "feature_flags": "none"})
+        self.assertEqual(onboard._tools(None), (None, []))
+
+    def test_template_mode_suppresses_tools_errors_and_warning(self):
+        for toml in ('[providers]\n\n[tools]\nanalytics = ""\nlogging = 5\n', "[providers]\n"):
+            with self.subTest(toml):
+                r = self.check({".yab-template": YAB_SENTINEL, "skill_router.toml": toml}, origin=YAB_ORIGIN)
+                self.assertTrue(r["ok"], r)
+                self.assertNotIn("tools", self.msgs(r, "warnings"))
+
+    def test_missing_release_table_is_a_legacy_warning_not_an_error(self):
+        toml = GOOD_TOML.replace(GOOD_TOML[GOOD_TOML.index("[release]"):GOOD_TOML.index("[tools]")], "")
+        r = self.check({"skill_router.toml": toml})
+        self.assertTrue(r["ok"], r)
+        self.assertIn(onboard.RELEASE_LEGACY_WARNING, self.msgs(r, "warnings"))
+        self.assertNotIn("[release]", self.msgs(self.check(), "warnings"))
+
+    def test_unknown_release_keys_are_warned(self):
+        r = self.check({"skill_router.toml": GOOD_TOML.replace("[release]\n", '[release]\njobs = "x"\n')})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("skill_router.toml: unknown release.jobs ignored", self.msgs(r, "warnings"))
+
+    def test_release_values_validated(self):
+        def with_job(line):
+            return GOOD_TOML.replace('job = "gh workflow run release.yml -f tag={tag}"\n', line)
+
+        for line, expected in [
+            ("", "release.job is empty (a command, or none)"),
+            ('job = "  "\n', "release.job is empty (a command, or none)"),
+            ("job = 5\n", "release.job must be a string"),
+            ('job = "a\\nb"\n', "release.job must be a single line"),
+            ('job = "{{PROJECT_NAME}}"\n', "release.job must not contain a {{PLACEHOLDER}}"),
+            ('job = "none (manual)"\n', "release.job must be exactly none"),
+        ]:
+            with self.subTest(line):
+                r = self.check({"skill_router.toml": with_job(line)})
+                self.assertFalse(r["ok"])
+                self.assertIn(expected, self.msgs(r))
+        r = self.check({"skill_router.toml": GOOD_TOML.replace('version_gates = "lib/flags.dart (Flags.releaseVersions)"', 'version_gates = ""')})
+        self.assertIn("release.version_gates is empty (a file and symbol, or none)", self.msgs(r))
+
+    def test_release_normalised(self):
+        release, errors = onboard._release({"job": " echo {tag} ", "version_gates": "NONE"})
+        self.assertEqual(errors, [])
+        self.assertEqual(release, {"job": "echo {tag}", "version_gates": "none"})
+        self.assertEqual(onboard._release(None), (None, []))
+
+    def test_release_must_be_a_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp, {"skill_router.toml": 'release = "none"\n' + GOOD_TOML.split("[release]")[0]})
+            with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(onboard.main(["--root", str(root), "check"]), 3)
+            self.assertIn("[release]", err.getvalue())
+
+    def test_missing_sync_table_is_fine_and_silent(self):
+        r = self.check({"skill_router.toml": GOOD_TOML})
+        self.assertTrue(r["ok"], r)
+        self.assertNotIn("sync", self.msgs(r, "warnings"))
+
+    def test_valid_sync_table_passes(self):
+        sync = ('\n[sync]\nupstream = "../yuriys-agentic-boyz"\nnever_sync = ["docs/*.local.md"]\n'
+                'ai_resolve = ["docs/**"]\nproposal_repo = "owner/repo"\nhints = false\n')
+        r = self.check({"skill_router.toml": GOOD_TOML + sync})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["warnings"], [])
+
+    def test_unknown_sync_keys_are_warned(self):
+        r = self.check({"skill_router.toml": GOOD_TOML + '\n[sync]\nupstreams = "x"\n'})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("skill_router.toml: unknown sync.upstreams ignored", self.msgs(r, "warnings"))
+
+    def test_sync_values_validated(self):
+        for line, expected in [
+            ("upstream = 5\n", "sync.upstream must be a string"),
+            ('upstream = ""\n', "sync.upstream is empty (remove the key to use the default)"),
+            ('upstream = "a\\nb"\n', "sync.upstream must be a single line"),
+            ('proposal_repo = "{{PROJECT_NAME}}"\n', "sync.proposal_repo must not contain a {{PLACEHOLDER}}"),
+            ('never_sync = "docs/x.md"\n', "sync.never_sync must be a list of strings"),
+            ("ai_resolve = [1]\n", "sync.ai_resolve must be a list of strings"),
+            ('never_sync = [""]\n', "sync.never_sync has an empty entry"),
+            ('never_sync = ["/etc/x"]\n', "sync.never_sync entry '/etc/x' must be a path relative to the repository root"),
+            ('ai_resolve = ["../x"]\n', "sync.ai_resolve entry '../x' must be a path relative to the repository root"),
+            ('hints = "no"\n', "sync.hints must be true or false"),
+        ]:
+            with self.subTest(line):
+                r = self.check({"skill_router.toml": GOOD_TOML + "\n[sync]\n" + line})
+                self.assertFalse(r["ok"])
+                self.assertIn(expected, self.msgs(r))
+
+    def test_sync_must_be_a_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp, {"skill_router.toml": 'sync = "none"\n' + GOOD_TOML})
+            with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(onboard.main(["--root", str(root), "check"]), 3)
+            self.assertIn("[sync]", err.getvalue())
+
+    def test_template_mode_suppresses_release_errors_and_warning(self):
+        for toml in ('[providers]\n\n[release]\njob = ""\n', "[providers]\n"):
+            with self.subTest(toml):
+                r = self.check({".yab-template": YAB_SENTINEL, "skill_router.toml": toml}, origin=YAB_ORIGIN)
+                self.assertTrue(r["ok"], r)
+                self.assertNotIn("release", self.msgs(r, "warnings"))
+
+    def code_repo_warnings(self, value, make_code=None, origin=None):
+        """check's warnings for project.code_repo_dir = value, with tmp/proj as the project and tmp/code beside it.
+
+        make_code(code, proj) runs after the project repo exists; HOME is tmp, so "~/code" is tmp/code.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            proj, code = Path(tmp) / "proj", Path(tmp) / "code"
+            proj.mkdir()
+            toml = GOOD_TOML.replace('project_id = "p1"\n', 'project_id = "p1"\ncode_repo_dir = %s\n' % json.dumps(value))
+            make_repo(proj, {"skill_router.toml": toml}, origin)
+            if make_code:
+                make_code(code, proj)
+            with mock.patch.dict(os.environ, {"HOME": tmp}):
+                r = run_check(proj)
+        self.assertTrue(r["ok"], r)
+        return [w for w in r["warnings"] if "code_repo_dir" in w]
+
+    def test_code_repo_dir_empty_is_one_repo(self):
+        self.assertEqual(self.code_repo_warnings(""), [])
+
+    def test_code_repo_dir_git_clone_is_fine(self):
+        clone = lambda d, _: (d.mkdir(), make_repo(d))  # noqa: E731
+        self.assertEqual(self.code_repo_warnings("../code", clone), [])
+        self.assertEqual(self.code_repo_warnings("~/code", clone), [])
+        other = lambda d, _: (d.mkdir(), make_repo(d, origin="https://github.com/o/code.git"))  # noqa: E731
+        self.assertEqual(self.code_repo_warnings("../code", other, origin="https://github.com/o/track.git"), [])
+
+    def test_code_repo_dir_missing_is_a_warning(self):
+        warnings = self.code_repo_warnings("../code")
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("does not exist", warnings[0])
+
+    def test_code_repo_dir_none_says_use_an_empty_string(self):
+        for value in ("none", " None "):
+            with self.subTest(value):
+                warnings = self.code_repo_warnings(value)
+                self.assertEqual(len(warnings), 1)
+                self.assertIn('empty string ""', warnings[0])
+
+    def test_code_repo_dir_not_a_git_clone_is_a_warning(self):
+        for value, make in [("../code", lambda d, _: d.mkdir()), ("docs", None), (".", None)]:
+            with self.subTest(value):
+                warnings = self.code_repo_warnings(value, make)
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("not the root of a separate git clone", warnings[0])
+
+    def test_code_repo_dir_of_the_same_repository_is_a_warning(self):
+        url = "https://github.com/o/track.git"
+        same_origin = lambda d, _: (d.mkdir(), make_repo(d, origin=url))  # noqa: E731
+        worktree = lambda d, p: git(p, "worktree", "add", "-q", str(d))  # noqa: E731
+        for name, make, origin in [("worktree", worktree, None), ("same origin", same_origin, url)]:
+            with self.subTest(name):
+                warnings = self.code_repo_warnings("../code", make, origin)
+                self.assertEqual(len(warnings), 1)
+                self.assertIn("same repository as this one", warnings[0])
+
+    def test_relative_common_dirs_resolve_per_repo(self):
+        # git < 2.31 prints a relative ".git" for both repos; resolved against each repo they differ.
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            out = {"rev-parse": ".git\n", "remote": ""}
+            with mock.patch.object(onboard, "_git", side_effect=lambda root, *args, **kw: out[args[0]]):
+                self.assertNotEqual(onboard._git_identity(a)[0], onboard._git_identity(b)[0])
+                self.assertEqual(str((a / ".git").resolve()), onboard._git_identity(a)[0])
+
+    def test_origin_urls_compare_as_host_owner_repo(self):
+        same = ["git@github.com:o/r.git", "git@github.com:o/r", "ssh://git@github.com/o/r.git",
+                "https://github.com/o/r.git", "https://GitHub.com/o/r/", "https://user@github.com/o/r"]
+        self.assertEqual({"github.com/o/r"}, {onboard._origin_key(u) for u in same})
+        self.assertNotEqual(onboard._origin_key("git@github.com:o/r.git"), onboard._origin_key("git@github.com:o/other"))
+        self.assertEqual("", onboard._origin_key(""))
+
+    def test_code_repo_dir_with_the_same_origin_over_ssh_is_a_warning(self):
+        clone = lambda d, _: (d.mkdir(), make_repo(d, origin="git@github.com:o/track.git"))  # noqa: E731
+        warnings = self.code_repo_warnings("../code", clone, origin="https://github.com/o/track")
+        self.assertEqual(1, len(warnings))
+        self.assertIn("same repository as this one", warnings[0])
 
     def test_invalid_prefix(self):
         for bad in ["N/A", "NA", "A B", ""]:
@@ -503,6 +733,11 @@ class CheckTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
                 self.assertEqual(onboard.main(["--root", str(root), "check"]), 3)
             self.assertIn("skill_router.toml", err.getvalue())
+            (root / "skill_router.toml").write_text('tools = "none"\n' + GOOD_TOML.split("[tools]")[0])
+            git(root, "add", "-A")
+            with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(onboard.main(["--root", str(root), "check"]), 3)
+            self.assertIn("[tools]", err.getvalue())
 
     def test_non_utf8_tracked_filename_does_not_abort(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -757,7 +992,7 @@ class PlaceholderCoverageTests(unittest.TestCase):
     def test_every_placeholder_is_fillable_or_in_a_bootstrap_file(self):
         from scripts.onboard import gate
 
-        fillable = set(onboard.PLACEHOLDER_FIELDS) | {"PM_TOOL"}
+        fillable = set(onboard.PLACEHOLDER_FIELDS) | onboard.DERIVED_PLACEHOLDERS
         tracked = git(REPO_ROOT, "ls-files").splitlines()
         stranded = []
         for rel in tracked:

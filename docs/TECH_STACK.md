@@ -7,7 +7,7 @@
 | Markdown | CommonMark / GitHub Flavored Markdown | Promo copy, docs |
 | HTML | HTML5 | Static promo pages |
 | CSS | CSS3 | Styling for static pages |
-| Python | 3.9+ (CI matrix 3.9, 3.12 in `.github/workflows/tests.yml`) | YAB tooling under `scripts/`; the deck build (`tools/build_deck.py`) |
+| Python | 3.9+ (CI matrix 3.9, 3.12 in `.github/workflows/tests.yml`; sync helper requires 3.11+) | YAB tooling under `scripts/`; the deck build (`tools/build_deck.py`) |
 | Shell | Bash (`scripts/onboard/gate.sh`) | Onboarding gate hook |
 | JavaScript | ES2017+, plain browser scripts, no build step | Presentation deck controls and language switching (`deck/js/`) |
 

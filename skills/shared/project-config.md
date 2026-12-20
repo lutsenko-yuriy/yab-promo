@@ -87,7 +87,7 @@ When it is set (a path relative to this repo or starting with `~`, e.g. `../app`
 | Integration test directory | `none (no integration test harness)` (e.g. `integration_test/`, `e2e/`) |
 | Test harness file | `none (no integration test harness)` (e.g. `integration_test/harness.dart`) |
 | Harness class / entry point | `none (no integration test harness)` (e.g. `AppHarness`) |
-| Unit / integration test command | `python3 -m unittest discover -s scripts/onboard/tests -t . && python3 -m unittest discover -s scripts/skill_router -t scripts && python3 -m unittest discover -s scripts/checkup/tests -t scripts && python3 -m unittest discover -s scripts/notes/tests -t . && python3 -m unittest discover -s tests -t .` (e.g. `flutter test`, `npm test`, `pytest`) |
+| Unit / integration test command | `python3 -m unittest discover -s scripts/onboard/tests -t . && python3 -m unittest discover -s scripts/skill_router -t scripts && python3 -m unittest discover -s scripts/checkup/tests -t scripts && python3 -m unittest discover -s scripts/notes/tests -t . && python3 -m unittest discover -s tests -t . && python3 -m unittest discover -s scripts/sync/tests -t .` (e.g. `flutter test`, `npm test`, `pytest`) |
 
 ## Version management
 

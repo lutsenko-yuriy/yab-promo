@@ -99,6 +99,19 @@ shipped bug was introduced, after `TROUBLESHOOT.md` produced the fix) uses
 `docs/workflows/POSTMORTEM.md`. Read whichever one applies by path when its trigger condition
 is met — they are not preloaded every session.
 
+## Deck content updates
+
+Every deck content update must verify and refresh the case statistics for Habit
+Loop, Mordovorot, and CheckLister in the same change. Fetch each project's
+latest default branch and use GitHub's merged pull request total. Count
+versioned changelog sections with at least one entry tagged other than
+`[wip]` and per-ticket note files named `HAB-N.md`, `GH-N.md`, or
+`CheL-N.md` in the relevant project. Verify any other figures shown on the
+case slides, and update the recount date in both languages once verified.
+See [YP-29](docs/knowledge/notes/YP-29.md),
+[YP-43](docs/knowledge/notes/YP-43.md), and
+[YP-58](docs/knowledge/notes/YP-58.md) for counting details.
+
 ## Experiments
 
 Product experiments are tracked in `docs/experiments/`. The registry README (`docs/experiments/README.md`) contains the index table; each individual experiment has its own file named `EXP-NNN-<short-name>.md` following `docs/experiments/TEMPLATE.md`.

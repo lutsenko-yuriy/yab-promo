@@ -133,7 +133,6 @@ CASE_APPS = {
     "cases-mordovorot": "https://lutsenko-yuriy.github.io/mordovorot/",
 }
 # App slides with numbers; each states the date they were counted on.
-CASES_WITH_STATS = ["cases-habit-loop", "cases-mordovorot"]
 # CheL-36, the CheckLister feature on its slide, ran in four work units.
 CHECKLISTER_TRACK = ["wu-1", "wu-2", "wu-3", "wu-4"]
 # Screenshots are resized for the web before they are committed.
@@ -425,9 +424,11 @@ class MarkupTest(unittest.TestCase):
                 self.assertLessEqual(path.stat().st_size, MAX_IMAGE_BYTES)
 
     def test_case_stats_state_when_they_were_counted(self):
-        for slide_id in CASES_WITH_STATS:
+        for slide_id in CASES_SLIDES[1:]:
             with self.subTest(slide=slide_id):
-                self.assertIn(f"{slide_id}.as-of", self._slide(slide_id)["i18n"])
+                keys = self._slide(slide_id)["i18n"]
+                for metric in ("releases", "prs", "notes", "as-of"):
+                    self.assertIn(f"{slide_id}.{metric}", keys)
 
     def test_checklister_shows_its_work_units(self):
         slide = self._slide("cases-checklister")

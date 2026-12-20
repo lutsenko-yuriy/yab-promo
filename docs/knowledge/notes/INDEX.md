@@ -7,9 +7,21 @@ Generated from `bookmarks:` frontmatter in `docs/knowledge/notes/*.md`. Run `pyt
 ## Top themes
 
 - **upstream-candidate** (8)
+- **browser-smoke-testing** (4)
+- **generated-deck-build** (2)
 - **scope-growth** (2)
 
 ## By bookmark
+
+### browser-smoke-testing
+- [YP-32: Example: the switch says "after release" until the last merge](YP-32.md)
+- [YP-33: Section toggles: skip sections when clicking through](YP-33.md)
+- [YP-40: Share button: share the deck link with its settings](YP-40.md)
+- [YP-45: Smoke test: record the touched slides and check for unmatched fades](YP-45.md)
+
+### generated-deck-build
+- [YP-36: Write each deck slide once: generate index.html from slide sources](YP-36.md)
+- [YP-38: Stop committing deck/index.html: build it in CI](YP-38.md)
 
 ### scope-growth
 - [YP-18: Example: one branch and PR per work unit as a growing branch diagram (loosely trunk-based), plus the branching limit](YP-18.md)
@@ -32,11 +44,3 @@ Generated from `bookmarks:` frontmatter in `docs/knowledge/notes/*.md`. Run `pyt
 - [YP-19: German brief slide overflows the shared story height](YP-19.md)
 - [YP-35: Research: record slide animations for review without piling up videos](YP-35.md)
 - [YP-43: Cases: recount Habit Loop and Mordovorot](YP-43.md)
-
-## Not yet reviewed
-
-- [YP-32: Example: the switch says "after release" until the last merge](YP-32.md)
-- [YP-33: Section toggles: skip sections when clicking through](YP-33.md)
-- [YP-36: Write each deck slide once: generate index.html from slide sources](YP-36.md)
-- [YP-38: Stop committing deck/index.html: build it in CI](YP-38.md)
-- [YP-40: Share button: share the deck link with its settings](YP-40.md)
